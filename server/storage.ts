@@ -96,6 +96,144 @@ export class MemStorage implements IStorage {
     } as AdministrativeLevel;
     this.administrativeLevels.set(bandraEast.id, bandraEast);
 
+    // Add more states
+    const gujarat = {
+      id: "gujarat",
+      name: "Gujarat",
+      level: "state",
+      parentId: "india",
+      coordinates: { lat: 22.2587, lng: 71.1924 },
+      issueCount: 0
+    } as AdministrativeLevel;
+    this.administrativeLevels.set(gujarat.id, gujarat);
+
+    const ahmedabad = {
+      id: "ahmedabad",
+      name: "Ahmedabad",
+      level: "district",
+      parentId: "gujarat",
+      coordinates: { lat: 23.0225, lng: 72.5714 },
+      issueCount: 0
+    } as AdministrativeLevel;
+    this.administrativeLevels.set(ahmedabad.id, ahmedabad);
+
+    const rajasthan = {
+      id: "rajasthan",
+      name: "Rajasthan",
+      level: "state",
+      parentId: "india",
+      coordinates: { lat: 27.0238, lng: 74.2179 },
+      issueCount: 0
+    } as AdministrativeLevel;
+    this.administrativeLevels.set(rajasthan.id, rajasthan);
+
+    const jaipur = {
+      id: "jaipur",
+      name: "Jaipur",
+      level: "district",
+      parentId: "rajasthan",
+      coordinates: { lat: 26.9124, lng: 75.7873 },
+      issueCount: 0
+    } as AdministrativeLevel;
+    this.administrativeLevels.set(jaipur.id, jaipur);
+
+    const karnataka = {
+      id: "karnataka",
+      name: "Karnataka",
+      level: "state",
+      parentId: "india",
+      coordinates: { lat: 15.3173, lng: 75.7139 },
+      issueCount: 0
+    } as AdministrativeLevel;
+    this.administrativeLevels.set(karnataka.id, karnataka);
+
+    const bangalore = {
+      id: "bangalore",
+      name: "Bangalore",
+      level: "district",
+      parentId: "karnataka",
+      coordinates: { lat: 12.9716, lng: 77.5946 },
+      issueCount: 0
+    } as AdministrativeLevel;
+    this.administrativeLevels.set(bangalore.id, bangalore);
+
+    const tamilnadu = {
+      id: "tamilnadu",
+      name: "Tamil Nadu",
+      level: "state",
+      parentId: "india",
+      coordinates: { lat: 11.1271, lng: 78.6569 },
+      issueCount: 0
+    } as AdministrativeLevel;
+    this.administrativeLevels.set(tamilnadu.id, tamilnadu);
+
+    const chennai = {
+      id: "chennai",
+      name: "Chennai",
+      level: "district",
+      parentId: "tamilnadu",
+      coordinates: { lat: 13.0827, lng: 80.2707 },
+      issueCount: 0
+    } as AdministrativeLevel;
+    this.administrativeLevels.set(chennai.id, chennai);
+
+    const delhi = {
+      id: "delhi",
+      name: "Delhi",
+      level: "state",
+      parentId: "india",
+      coordinates: { lat: 28.7041, lng: 77.1025 },
+      issueCount: 0
+    } as AdministrativeLevel;
+    this.administrativeLevels.set(delhi.id, delhi);
+
+    const newdelhi = {
+      id: "newdelhi",
+      name: "New Delhi",
+      level: "district",
+      parentId: "delhi",
+      coordinates: { lat: 28.6139, lng: 77.2090 },
+      issueCount: 0
+    } as AdministrativeLevel;
+    this.administrativeLevels.set(newdelhi.id, newdelhi);
+
+    const westbengal = {
+      id: "westbengal",
+      name: "West Bengal",
+      level: "state",
+      parentId: "india",
+      coordinates: { lat: 22.9868, lng: 87.8550 },
+      issueCount: 0
+    } as AdministrativeLevel;
+    this.administrativeLevels.set(westbengal.id, westbengal);
+
+    const kolkata = {
+      id: "kolkata",
+      name: "Kolkata",
+      level: "district",
+      parentId: "westbengal",
+      coordinates: { lat: 22.5726, lng: 88.3639 },
+      issueCount: 0
+    } as AdministrativeLevel;
+    this.administrativeLevels.set(kolkata.id, kolkata);
+
+    // Sample users
+    const sampleUser = {
+      id: "user1",
+      username: "demo",
+      email: "demo@indiaawakens.org",
+      password: "demo123",
+      location: {
+        state: "Maharashtra",
+        district: "Mumbai",
+        ward: "Ward 12",
+        panchayat: "Bandra East",
+        coordinates: { lat: 19.0596, lng: 72.8295 }
+      },
+      createdAt: new Date()
+    } as User;
+    this.users.set(sampleUser.id, sampleUser);
+
     // Sample issues
     const sampleIssues: Issue[] = [
       {
@@ -172,6 +310,8 @@ export class MemStorage implements IStorage {
     sampleIssues.forEach(issue => {
       this.issues.set(issue.id, issue);
     });
+
+    console.log('IndiaAwakens.org platform initialized with enhanced data structure including multiple states and demo user (username: demo, password: demo123)');
   }
 
   // Users

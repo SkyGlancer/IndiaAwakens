@@ -2,7 +2,7 @@ import type { Express, Request } from "express";
 import express from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertIssueSchema, insertVoteSchema, insertCommentSchema } from "@shared/schema";
+import { insertIssueSchema, insertVoteSchema, insertCommentSchema, insertUserSchema } from "@shared/schema";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
@@ -38,6 +38,56 @@ const upload = multer({
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Authentication routes
+  app.post("/api/auth/login", async (req, res) => {
+    try {
+      const { username, password } = req.body;
+      if (!username || !password) {
+        return res.status(400).json({ message: "Username and password required" });
+      }
+      
+      const user = await storage.getUserByUsername(username);
+      if (!user || user.password !== password) {
+        return res.status(401).json({ message: "Invalid credentials" });
+      }
+      
+      // In a real app, you'd generate a JWT token here
+      const token = `session-${user.id}-${Date.now()}`;
+      res.json({ 
+        message: "Login successful", 
+        user: { id: user.id, username: user.username, email: user.email },
+        token 
+      });
+    } catch (error) {
+      console.error("Login error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+  
+  app.post("/api/auth/register", async (req, res) => {
+    try {
+      const result = insertUserSchema.safeParse(req.body);
+      if (!result.success) {
+        return res.status(400).json({ message: "Invalid user data", errors: result.error.issues });
+      }
+      
+      const existingUser = await storage.getUserByUsername(result.data.username);
+      if (existingUser) {
+        return res.status(409).json({ message: "Username already exists" });
+      }
+      
+      const newUser = await storage.createUser(result.data);
+      const token = `session-${newUser.id}-${Date.now()}`;
+      res.status(201).json({ 
+        message: "Registration successful", 
+        user: { id: newUser.id, username: newUser.username, email: newUser.email },
+        token 
+      });
+    } catch (error) {
+      console.error("Registration error:", error);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
   
   // Get all administrative levels
   app.get("/api/administrative-levels", async (req, res) => {
