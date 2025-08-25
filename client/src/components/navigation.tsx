@@ -1,34 +1,28 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { AuthDialog } from "@/components/auth-dialog";
 import { useTheme } from "@/components/theme-provider";
+import { useAuth } from "@/hooks/useAuth";
 import { Menu, User, LogOut, Moon, Sun } from "lucide-react";
 
 export default function Navigation() {
   const [location] = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [authDialogOpen, setAuthDialogOpen] = useState(false);
-  const [user, setUser] = useState<any>(null);
   const { theme, toggleTheme } = useTheme();
+  const { user, isAuthenticated } = useAuth();
 
-  useEffect(() => {
-    const userData = localStorage.getItem("user_data");
-    if (userData) {
-      setUser(JSON.parse(userData));
-    }
-  }, []);
+  const handleLogin = () => {
+    window.location.href = "/api/login";
+  };
 
   const handleLogout = () => {
-    localStorage.removeItem("auth_token");
-    localStorage.removeItem("user_data");
-    setUser(null);
+    window.location.href = "/api/logout";
   };
 
   const navItems = [
     { href: "/", label: "Browse Issues", active: location === "/" },
-    { href: "/submit", label: "Submit Issue", active: location === "/submit" },
+    ...(isAuthenticated ? [{ href: "/submit", label: "Submit Issue", active: location === "/submit" }] : []),
     { href: "#", label: "About", active: false },
   ];
 
@@ -71,10 +65,10 @@ export default function Navigation() {
                 {theme === "light" ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
               </Button>
               
-              {user ? (
+              {isAuthenticated ? (
                 <div className="flex items-center space-x-2">
                   <span className="text-sm text-gray-700 dark:text-gray-300">
-                    Welcome, {user.username}
+                    Welcome, {user?.firstName || user?.email || 'User'}
                   </span>
                   <Button
                     variant="ghost"
@@ -89,7 +83,7 @@ export default function Navigation() {
               ) : (
                 <Button 
                   className="bg-navy hover:bg-blue-800 dark:bg-orange-600 dark:hover:bg-orange-700"
-                  onClick={() => setAuthDialogOpen(true)}
+                  onClick={handleLogin}
                   data-testid="button-login"
                 >
                   <User className="w-4 h-4 mr-2" />
@@ -137,10 +131,10 @@ export default function Navigation() {
                     {theme === "light" ? "Dark Mode" : "Light Mode"}
                   </Button>
                   
-                  {user ? (
+                  {isAuthenticated ? (
                     <div className="space-y-2">
                       <div className="text-sm text-gray-700 dark:text-gray-300 px-3 py-2">
-                        Welcome, {user.username}
+                        Welcome, {user?.firstName || user?.email || 'User'}
                       </div>
                       <Button
                         variant="ghost"
@@ -156,7 +150,7 @@ export default function Navigation() {
                     <Button 
                       className="bg-navy hover:bg-blue-800 dark:bg-orange-600 dark:hover:bg-orange-700 w-full"
                       onClick={() => {
-                        setAuthDialogOpen(true);
+                        handleLogin();
                         setMobileMenuOpen(false);
                       }}
                     >
@@ -172,11 +166,6 @@ export default function Navigation() {
       </div>
     </nav>
     
-    <AuthDialog
-      isOpen={authDialogOpen}
-      onClose={() => setAuthDialogOpen(false)}
-      onAuth={(userData) => setUser(userData)}
-    />
     </>
   );
 }

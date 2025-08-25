@@ -2,7 +2,8 @@ import type { Express, Request } from "express";
 import express from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertIssueSchema, insertVoteSchema, insertCommentSchema, insertUserSchema } from "@shared/schema";
+import { insertIssueSchema, insertVoteSchema, insertCommentSchema } from "@shared/schema";
+import { setupAuth, isAuthenticated } from "./replitAuth";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
@@ -38,54 +39,18 @@ const upload = multer({
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Authentication routes
-  app.post("/api/auth/login", async (req, res) => {
+  // Auth middleware
+  await setupAuth(app);
+
+  // Auth routes
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
     try {
-      const { username, password } = req.body;
-      if (!username || !password) {
-        return res.status(400).json({ message: "Username and password required" });
-      }
-      
-      const user = await storage.getUserByUsername(username);
-      if (!user || user.password !== password) {
-        return res.status(401).json({ message: "Invalid credentials" });
-      }
-      
-      // In a real app, you'd generate a JWT token here
-      const token = `session-${user.id}-${Date.now()}`;
-      res.json({ 
-        message: "Login successful", 
-        user: { id: user.id, username: user.username, email: user.email },
-        token 
-      });
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
     } catch (error) {
-      console.error("Login error:", error);
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
-  
-  app.post("/api/auth/register", async (req, res) => {
-    try {
-      const result = insertUserSchema.safeParse(req.body);
-      if (!result.success) {
-        return res.status(400).json({ message: "Invalid user data", errors: result.error.issues });
-      }
-      
-      const existingUser = await storage.getUserByUsername(result.data.username);
-      if (existingUser) {
-        return res.status(409).json({ message: "Username already exists" });
-      }
-      
-      const newUser = await storage.createUser(result.data);
-      const token = `session-${newUser.id}-${Date.now()}`;
-      res.status(201).json({ 
-        message: "Registration successful", 
-        user: { id: newUser.id, username: newUser.username, email: newUser.email },
-        token 
-      });
-    } catch (error) {
-      console.error("Registration error:", error);
-      res.status(500).json({ message: "Internal server error" });
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
     }
   });
   
@@ -153,12 +118,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Create new issue with file uploads
-  app.post("/api/issues", upload.fields([
+  // Create new issue with file uploads (requires authentication)
+  app.post("/api/issues", isAuthenticated, upload.fields([
     { name: 'photos', maxCount: 5 },
     { name: 'videos', maxCount: 2 },
     { name: 'documents', maxCount: 3 }
-  ]), async (req, res) => {
+  ]), async (req: any, res) => {
     try {
       const issueData = JSON.parse(req.body.issueData);
       const result = insertIssueSchema.safeParse(issueData);
@@ -177,9 +142,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
+      // Get user ID from authenticated session
+      const userId = req.user.claims.sub;
+
       const issue = await storage.createIssue({
         ...result.data,
-        attachments
+        attachments,
+        submittedBy: userId
       });
       
       res.status(201).json(issue);
@@ -188,33 +157,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Vote on an issue
-  app.post("/api/issues/:id/vote", async (req, res) => {
+  // Vote on an issue (requires authentication)
+  app.post("/api/issues/:id/vote", isAuthenticated, async (req: any, res) => {
     try {
-      const { voteType, userId } = req.body;
+      const { voteType } = req.body;
+      const userId = req.user.claims.sub;
       
       if (!['upvote', 'downvote'].includes(voteType)) {
         return res.status(400).json({ message: "Invalid vote type" });
       }
 
       // Check if user already voted
-      const existingVote = await storage.getVote(req.params.id, userId || 'anonymous');
+      const existingVote = await storage.getVote(req.params.id, userId);
       
       if (existingVote) {
         if (existingVote.voteType === voteType) {
           // Remove vote if clicking same button
-          await storage.deleteVote(existingVote.id);
+          await storage.deleteVote((existingVote as any)._id.toString());
           return res.json({ message: "Vote removed" });
         } else {
           // Update vote type
-          const updatedVote = await storage.updateVote(existingVote.id, voteType);
+          const updatedVote = await storage.updateVote((existingVote as any)._id.toString(), voteType);
           return res.json(updatedVote);
         }
       } else {
         // Create new vote
         const vote = await storage.createVote({
           issueId: req.params.id,
-          userId: userId || 'anonymous',
+          userId: userId,
           voteType
         });
         res.status(201).json(vote);
@@ -234,8 +204,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Add comment to an issue
-  app.post("/api/issues/:id/comments", async (req, res) => {
+  // Add comment to an issue (requires authentication)
+  app.post("/api/issues/:id/comments", isAuthenticated, async (req: any, res) => {
     try {
       const result = insertCommentSchema.safeParse(req.body);
       
@@ -243,9 +213,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid comment data", errors: result.error.issues });
       }
 
+      const userId = req.user.claims.sub;
+
       const comment = await storage.createComment({
         ...result.data,
-        issueId: req.params.id
+        issueId: req.params.id,
+        userId: userId
       });
       
       res.status(201).json(comment);
@@ -254,8 +227,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Update issue status (for closing issues)
-  app.patch("/api/issues/:id", async (req, res) => {
+  // Update issue status (requires authentication)
+  app.patch("/api/issues/:id", isAuthenticated, async (req, res) => {
     try {
       const { status } = req.body;
       
