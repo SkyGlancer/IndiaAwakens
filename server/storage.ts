@@ -46,6 +46,13 @@ export interface IStorage {
 
 export class MongoStorage implements IStorage {
   private initialized = false;
+  private memoryData = {
+    users: new Map<string, User>(),
+    issues: new Map<string, Issue>(),
+    votes: new Map<string, Vote>(),
+    comments: new Map<string, Comment[]>(),
+    adminLevels: new Map<string, AdministrativeLevel>()
+  };
 
   constructor() {
     this.initializeData();
@@ -53,8 +60,15 @@ export class MongoStorage implements IStorage {
 
   private async ensureConnection() {
     if (!this.initialized) {
-      await connectDB();
-      this.initialized = true;
+      try {
+        await connectDB();
+        this.initialized = true;
+        console.log('MongoDB connected successfully');
+      } catch (error) {
+        console.error('Failed to connect to MongoDB, using memory fallback:', error);
+        // Don't throw error, just log it - we'll use memory storage
+        this.initialized = false;
+      }
     }
   }
 
@@ -62,10 +76,16 @@ export class MongoStorage implements IStorage {
     try {
       await this.ensureConnection();
       
-      // Check if data already exists
-      const existingCount = await AdministrativeLevelModel.countDocuments();
-      if (existingCount > 0) {
-        console.log('Database already initialized');
+      if (this.initialized) {
+        // Check if data already exists
+        const existingCount = await AdministrativeLevelModel.countDocuments();
+        if (existingCount > 0) {
+          console.log('Database already initialized');
+          return;
+        }
+      } else {
+        // Use memory storage - initialize sample data
+        this.initializeMemoryData();
         return;
       }
 
@@ -324,32 +344,79 @@ export class MongoStorage implements IStorage {
 
       console.log('IndiaAwakens.org platform initialized with MongoDB and demo data');
     } catch (error) {
-      console.error('Error initializing data:', error);
+      console.error('Error initializing data, falling back to memory storage:', error);
+      this.initializeMemoryData();
     }
+  }
+
+  private initializeMemoryData() {
+    // Initialize administrative hierarchy
+    this.memoryData.adminLevels.set("india", {
+      id: "india", name: "India", level: "country", parentId: undefined,
+      coordinates: { lat: 20.5937, lng: 78.9629 }, issueCount: 0
+    } as AdministrativeLevel);
+    this.memoryData.adminLevels.set("maharashtra", {
+      id: "maharashtra", name: "Maharashtra", level: "state", parentId: "india",
+      coordinates: { lat: 19.7515, lng: 75.7139 }, issueCount: 0
+    } as AdministrativeLevel);
+    this.memoryData.adminLevels.set("mumbai", {
+      id: "mumbai", name: "Mumbai", level: "district", parentId: "maharashtra",
+      coordinates: { lat: 19.0760, lng: 72.8777 }, issueCount: 0
+    } as AdministrativeLevel);
+    this.memoryData.adminLevels.set("ward12", {
+      id: "ward12", name: "Ward 12", level: "ward", parentId: "mumbai",
+      coordinates: { lat: 19.0596, lng: 72.8295 }, issueCount: 0
+    } as AdministrativeLevel);
+    this.memoryData.adminLevels.set("bandra_east", {
+      id: "bandra_east", name: "Bandra East", level: "panchayat", parentId: "ward12",
+      coordinates: { lat: 19.0596, lng: 72.8295 }, issueCount: 0
+    } as AdministrativeLevel);
+    
+    // Demo user
+    this.memoryData.users.set("demo", {
+      id: "demo", email: "demo@indiaawakens.org", firstName: "Demo", lastName: "User",
+      profileImageUrl: null, createdAt: new Date(), updatedAt: new Date()
+    } as User);
+    
+    console.log('IndiaAwakens.org platform initialized with memory storage and demo data');
   }
 
   // Users (for Replit Auth)
   async getUser(id: string): Promise<User | undefined> {
     await this.ensureConnection();
-    const user = await UserModel.findOne({ id }).exec();
-    return user || undefined;
+    if (this.initialized) {
+      const user = await UserModel.findOne({ id }).exec();
+      return user || undefined;
+    } else {
+      return this.memoryData.users.get(id);
+    }
   }
 
   async upsertUser(userData: UpsertUser): Promise<User> {
     await this.ensureConnection();
-    const user = await UserModel.findOneAndUpdate(
-      { id: userData.id },
-      {
+    if (this.initialized) {
+      const user = await UserModel.findOneAndUpdate(
+        { id: userData.id },
+        {
+          ...userData,
+          updatedAt: new Date(),
+        },
+        {
+          upsert: true,
+          new: true,
+          setDefaultsOnInsert: true
+        }
+      ).exec();
+      return user;
+    } else {
+      const user: User = {
         ...userData,
-        updatedAt: new Date(),
-      },
-      {
-        upsert: true,
-        new: true,
-        setDefaultsOnInsert: true
-      }
-    ).exec();
-    return user;
+        createdAt: this.memoryData.users.get(userData.id)?.createdAt || new Date(),
+        updatedAt: new Date()
+      } as User;
+      this.memoryData.users.set(userData.id, user);
+      return user;
+    }
   }
 
   // Issues
@@ -493,12 +560,21 @@ export class MongoStorage implements IStorage {
   async getAdministrativeLevels(level?: string, parentId?: string): Promise<AdministrativeLevel[]> {
     await this.ensureConnection();
     
-    const query: any = {};
-    if (level) query.level = level;
-    if (parentId) query.parentId = parentId;
-    
-    const levels = await AdministrativeLevelModel.find(query).exec();
-    return levels;
+    if (this.initialized) {
+      const query: any = {};
+      if (level) query.level = level;
+      if (parentId) query.parentId = parentId;
+      
+      const levels = await AdministrativeLevelModel.find(query).exec();
+      return levels;
+    } else {
+      const levels = Array.from(this.memoryData.adminLevels.values());
+      return levels.filter(l => {
+        if (level && l.level !== level) return false;
+        if (parentId && l.parentId !== parentId) return false;
+        return true;
+      });
+    }
   }
 
   async getAdministrativeLevel(id: string): Promise<AdministrativeLevel | undefined> {
